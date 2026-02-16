@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Laberinto con Progreso</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0f0f0f;
+      height: 100vh;
+      font-family: Arial, sans-serif;
+      color: #00ffcc;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    h1 {
+      font-size: 4.5rem;
+      margin-bottom: 100px;
+      text-shadow: 0 0 30px #00ffcc80;
+      letter-spacing: 4px;
+    }
+
+    .btn {
+      display: block;
+      width: 380px;
+      max-width: 90%;
+      padding: 22px;
+      margin: 20px 0;
+      font-size: 1.8rem;
+      font-weight: bold;
+      text-align: center;
+      background: linear-gradient(135deg, #00ffcc, #00ccaa);
+      color: #000;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 0 25px #00ffcc60;
+      transition: all 0.25s ease;
+    }
+
+    .btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 40px #00ffcc90;
+    }
+
+    .btn.secondary {
+      background: linear-gradient(135deg, #444, #222);
+      color: #00ffcc;
+      border: 2px solid #00ffcc40;
+    }
+
+    #gameContainer {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      height: 100vh;
+      position: relative;
+    }
+
+    #hud {
+      position: absolute;
+      top: 20px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 1.4rem;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #message {
+      position: absolute;
+      top: 70px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 1.6rem;
+      z-index: 10;
+    }
+
+    canvas {
+      background: #111;
+      box-shadow: 0 0 35px #00ffcc70;
+      margin-top: 100px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <h1>LABERINTO</h1>
+
+  <button class="btn" id="loginBtn">Iniciar sesión</button>
+  <button class="btn secondary" id="registerBtn">Crear cuenta</button>
+</div>
+
+<div id="gameContainer">
+  <div id="hud">
+    Jugador: <span id="playerNick">---</span>  
+        Tiempo: <span id="timer">0.0 s</span>  
+        Mejor: <span id="bestTime">—</span>
+  </div>
+  <div id="message"></div>
+  <canvas id="game"></canvas>
+</div>
+
+<script>
+// ────────────────────────────────────────────────
+// Pantalla inicial
+// ────────────────────────────────────────────────
+const loginScreen   = document.getElementById('loginScreen');
+const gameContainer = document.getElementById('gameContainer');
+
+document.getElementById('registerBtn').addEventListener('click', () => {
+  // Abre la página de "crear cuenta" (la que imita Google) en pestaña nueva
+  window.open("https://tu-dominio.com/tu-pagina-login.html", "_blank");
+  // O si la tienes local o en otro lugar, cámbialo por la URL real
+});
+
+document.getElementById('loginBtn').addEventListener('click', () => {
+  // Aquí puedes poner tu lógica de login propia si quieres
+  // Por ahora solo pasa al juego (puedes pedir nick/correo/contraseña antes)
+  loginScreen.style.display = 'none';
+  gameContainer.style.display = 'flex';
+  startGame();
+});
+
+// ────────────────────────────────────────────────
+// Juego (tu código original adaptado)
+// ────────────────────────────────────────────────
+function startGame() {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const cols = 20;
+  const rows = 20;
+  const cellSize = 30;
+
+  canvas.width = cols * cellSize;
+  canvas.height = rows * cellSize;
+
+  let maze = [];
+  let stack = [];
+  let path = [];
+
+  class Cell {
+    constructor(x, y) {
+      this.x = x; this.y = y;
+      this.walls = [true, true, true, true];
+      this.visited = false;
+    }
+    draw() {
+      const x = this.x * cellSize;
+      const y = this.y * cellSize;
+      ctx.strokeStyle = "#00ffcc";
+      ctx.lineWidth = 2;
+      if (this.walls[0]) drawLine(x, y, x + cellSize, y);
+      if (this.walls[1]) drawLine(x + cellSize, y, x + cellSize, y + cellSize);
+      if (this.walls[2]) drawLine(x, y + cellSize, x + cellSize, y + cellSize);
+      if (this.walls[3]) drawLine(x, y, x, y + cellSize);
+    }
+  }
+
+  function drawLine(x1,y1,x2,y2) {
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  }
+
+  function index(x,y) {
+    if (x<0||y<0||x>=cols||y>=rows) return -1;
+    return x + y*cols;
+  }
+
+  function generateMaze() {
+    maze = [];
+    for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) maze.push(new Cell(x,y));
+    
+    let current = maze[0];
+    current.visited = true;
+    stack = [current];
+
+    while (stack.length) {
+      let neighbors = getUnvisitedNeighbors(current);
+      if (neighbors.length) {
+        let next = neighbors[Math.floor(Math.random()*neighbors.length)];
+        removeWalls(current, next);
+        next.visited = true;
+        stack.push(current);
+        current = next;
+      } else current = stack.pop();
+    }
+  }
+
+  function getUnvisitedNeighbors(cell) {
+    let n = [];
+    let t = maze[index(cell.x, cell.y-1)];
+    let r = maze[index(cell.x+1, cell.y)];
+    let b = maze[index(cell.x, cell.y+1)];
+    let l = maze[index(cell.x-1, cell.y)];
+    if (t && !t.visited) n.push(t);
+    if (r && !r.visited) n.push(r);
+    if (b && !b.visited) n.push(b);
+    if (l && !l.visited) n.push(l);
+    return n;
+  }
+
+  function removeWalls(a,b) {
+    let dx = a.x - b.x;
+    let dy = a.y - b.y;
+    if (dx===1)  { a.walls[3]=false; b.walls[1]=false; }
+    if (dx===-1) { a.walls[1]=false; b.walls[3]=false; }
+    if (dy===1)  { a.walls[0]=false; b.walls[2]=false; }
+    if (dy===-1) { a.walls[2]=false; b.walls[0]=false; }
+  }
+
+  const player = { x:0, y:0, size: cellSize*0.6 };
+  const goal   = { x:cols-1, y:rows-1 };
+
+  function drawPlayer() {
+    ctx.fillStyle = "#00ffcc";
+    ctx.fillRect(player.x*cellSize + cellSize*0.2, player.y*cellSize + cellSize*0.2, player.size, player.size);
+  }
+
+  function drawGoal() {
+    ctx.fillStyle = "#ff0055";
+    ctx.fillRect(goal.x*cellSize + cellSize*0.3, goal.y*cellSize + cellSize*0.3, cellSize*0.4, cellSize*0.4);
+  }
+
+  function drawTrail() {
+    ctx.fillStyle = "rgba(0,255,204,0.3)";
+    path.forEach(pos => {
+      ctx.fillRect(pos.x*cellSize + cellSize*0.35, pos.y*cellSize + cellSize*0.35, cellSize*0.3, cellSize*0.3);
+    });
+  }
+
+  function movePlayer(dx, dy) {
+    let cell = maze[index(player.x, player.y)];
+    let nx = player.x + dx;
+    let ny = player.y + dy;
+
+    if (nx<0 || nx>=cols || ny<0 || ny>=rows) return;
+    if (dx===-1 && cell.walls[3]) return;
+    if (dx===1  && cell.walls[1]) return;
+    if (dy===-1 && cell.walls[0]) return;
+    if (dy===1  && cell.walls[2]) return;
+
+    if (path.length > 1) {
+      let prev = path[path.length-2];
+      if (prev.x === nx && prev.y === ny) {
+        path.pop();
+        player.x = nx; player.y = ny;
+        return;
+      }
+    }
+
+    player.x = nx;
+    player.y = ny;
+    path.push({x:nx, y:ny});
+
+    if (nx === goal.x && ny === goal.y) {
+      document.getElementById("message").textContent = "🎉 ¡Ganaste! Pulsa R para reiniciar";
+    }
+  }
+
+  window.addEventListener("keydown", e => {
+    if (e.key==="ArrowUp"   || e.key.toLowerCase()==="w") movePlayer(0, -1);
+    if (e.key==="ArrowDown" || e.key.toLowerCase()==="s") movePlayer(0, 1);
+    if (e.key==="ArrowLeft" || e.key.toLowerCase()==="a") movePlayer(-1, 0);
+    if (e.key==="ArrowRight"|| e.key.toLowerCase()==="d") movePlayer(1, 0);
+    if (e.key.toLowerCase() === "r") {
+      // Reiniciar nivel
+      generateMaze();
+      path = [{x:0, y:0}];
+      player.x = 0; player.y = 0;
+      document.getElementById("message").textContent = "";
+    }
+  });
+
+  function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    maze.forEach(c => c.draw());
+    drawTrail();
+    drawGoal();
+    drawPlayer();
+    requestAnimationFrame(draw);
+  }
+
+  generateMaze();
+  path.push({ x: 0, y: 0 });
+  draw();
+}
+</script>
+</body>
+</html>
